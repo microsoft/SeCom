@@ -257,20 +257,37 @@ class SeCom:
             else:
                 success = True
                 lines = seg_jsonl.strip().split("\n")
-                num_exchanges = []
                 segmentations = []
                 prev_idx = 0
                 for line in lines:
                     try:
                         line_dict = json.loads(line.strip().strip(","))
-                        n_ex = int(line_dict["num_exchanges"])
-                        num_exchanges.append(n_ex)
-                        segmentations.append(exchanges[prev_idx : prev_idx + n_ex])
-                        prev_idx = prev_idx + n_ex
+                        n_ex = line_dict["num_exchanges"]
+                        if isinstance(n_ex, str):
+                            n_ex = int(n_ex)
+                        if type(n_ex) is not int or n_ex <= 0:
+                            success = False
+                            break
+                        next_idx = prev_idx + n_ex
+                        # Check explicit boundaries when present in the response.
+                        start = line_dict.get("start_exchange_number", prev_idx)
+                        end = line_dict.get("end_exchange_number", next_idx - 1)
+                        if (
+                            next_idx > len(exchanges)
+                            or start != prev_idx
+                            or end != next_idx - 1
+                        ):
+                            success = False
+                            break
+                        segmentations.append(exchanges[prev_idx:next_idx])
+                        prev_idx = next_idx
                     except Exception:
                         print(traceback.format_exc())
                         success = False
                         break
+                # Never accept a partial partition, even if every row parsed.
+                if prev_idx != len(exchanges):
+                    success = False
             if success:
                 print(
                     f"{session_idx}-th session is segmented to {len(segmentations)} segments"
